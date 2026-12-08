@@ -68,7 +68,7 @@ The calling repository owns the triggers. A reusable workflow cannot declare the
 name: Backport merged pull request
 
 on:
-  pull_request_target:
+  pull_request:
     types: [closed]
   issue_comment:
     types: [created]
@@ -83,6 +83,8 @@ jobs:
       backport_app_client_id: ${{ secrets.BACKPORT_APP_CLIENT_ID }}
       backport_app_private_key: ${{ secrets.BACKPORT_APP_PRIVATE_KEY }}
 ```
+
+GitHub blocks `pull_request_target` in public repositories unless an Actions event policy allows it, so the example uses `pull_request`. A private repository may keep `pull_request_target`; the workflow accepts both. A `pull_request` run gets no secrets for a PR from a fork, or when Dependabot triggered it, so the label path skips those runs without a notice. Backport such a PR with a `/backport <branch>` comment.
 
 Inputs:
 - `description_preamble`: Markdown placed in the generated PR body between the `Backport of #N` line and the copied Release notes section. Use it for sections your PR-description check requires. Default: `""`.

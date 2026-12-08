@@ -4,10 +4,14 @@ name: Backport merged pull request
 # declares the triggers:
 #
 #   on:
-#     pull_request_target:
+#     pull_request:
 #       types: [closed]
 #     issue_comment:
 #       types: [created]
+#
+# GitHub blocks `pull_request_target` in public repositories by default, so a
+# public caller uses `pull_request`. A private caller may keep
+# `pull_request_target`; the job accepts both.
 #
 # A called workflow sees the caller's `github` context, so the job `if:` reads
 # the caller's event and git operations target the caller's repository.
@@ -48,9 +52,19 @@ jobs:
     # Runs for a merged PR with a `backport <branch>` label, or for a
     # `/backport <branch>` comment on a merged PR. The trailing space keeps
     # `/backporting` and similar from matching.
+    #
+    # A `pull_request` run gets no secrets for a fork's PR or when Dependabot
+    # triggered it, so the App token can't be minted. Skip the label path for
+    # those; `/backport` still works.
     if: >
       (
-        github.event_name == 'pull_request_target' &&
+        (
+          github.event_name == 'pull_request_target' || (
+            github.event_name == 'pull_request' &&
+            github.event.pull_request.head.repo.full_name == github.repository &&
+            github.actor != 'dependabot[bot]'
+          )
+        ) &&
         github.event.pull_request.merged &&
         contains(toJSON(github.event.pull_request.labels.*.name), '"backport ')
       ) || (
@@ -75,9 +89,13 @@ jobs:
           client-id: ${{ secrets.backport_app_client_id }}
           private-key: ${{ secrets.backport_app_private_key }}
 
+      # Check out the default branch on every event. A `pull_request` run would
+      # otherwise check out the PR's merge ref. The action fetches the commits
+      # and target branches it needs.
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: ${{ github.event.repository.default_branch }}
           token: ${{ steps.app-token.outputs.token }}
 
       # The comment path has no label to read, so take the branch from the
@@ -132,7 +150,10 @@ jobs:
       # through `${{ }}` in the script.
       - name: Extract Release notes section from source PR
         id: release-notes
-        if: github.event_name == 'pull_request_target' || github.event_name == 'issue_comment'
+        if: >
+          github.event_name == 'pull_request' ||
+          github.event_name == 'pull_request_target' ||
+          github.event_name == 'issue_comment'
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         with:
           script: |
